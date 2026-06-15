@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useSessions } from "@/app/hooks/useSessions";
 import { useTheme } from "@/app/hooks/useTheme";
+import { useSync } from "@/app/hooks/useSync";
 import { readPayload } from "@/app/lib/sessions";
 import Sidebar from "./Sidebar";
 
@@ -30,6 +31,10 @@ export default function AppShell() {
   } = useSessions();
 
   const { resolved } = useTheme();
+
+  // Owns sync orchestration (listeners, polling, identity). Called once here so
+  // child components can read sync status without duplicating side effects.
+  useSync();
 
   const initialData = useMemo(
     () => (activeId ? readPayload(activeId) : null),

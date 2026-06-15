@@ -1,6 +1,8 @@
 # Sketches — Project Overview
 
-A multi-session local Excalidraw workspace built on Next.js 16 + React 19. All drawing data lives in the browser's `localStorage`; no backend, no auth, no telemetry.
+A multi-session local Excalidraw workspace built on Next.js 16 + React 19. Drawing data lives in the browser's `localStorage` (local-first); no telemetry.
+
+**Optional cloud sync** (added later): users can sign in with Google to sync sketches across devices via Supabase. Auth + data access are 100% client-side (the app is a static export with no server): Supabase Auth (Google OAuth/PKCE) + Postgres Row Level Security. The app stays fully functional with no account and works offline. Setup: `SETUP_SUPABASE.md`. Architecture: `lib/supabase.ts`, `lib/auth.ts`, `lib/remote.ts`, `lib/sync.ts`, `hooks/useAuth.ts`, `hooks/useSync.ts`, `components/AuthControl.tsx`.
 
 The original product brief is in [`spec.md`](./spec.md). This document records what's actually shipped, how it's wired together, and where each design choice came from.
 

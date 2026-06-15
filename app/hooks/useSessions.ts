@@ -15,6 +15,7 @@ import {
   type SessionMeta,
   type SessionPayload,
 } from "@/app/lib/sessions";
+import { markDirty, markDeleted, schedulePush } from "@/app/lib/sync";
 
 // ── Sessions list store ──────────────────────────────────────────────────────
 const sessionsListeners = new Set<() => void>();
@@ -69,6 +70,23 @@ function subscribeQuota(listener: () => void) {
 
 const getQuotaSnapshot = () => _quotaExceeded;
 const getQuotaServerSnapshot = () => false;
+
+// ── Refresh after a remote sync merge (Fix: cloud sync) ──────────────────────
+// Called by the sync engine (lib/sync.ts) after pullAndMerge mutates local
+// storage. Re-reads metadata and revalidates the active id. Deliberately does
+// NOT auto-create an "Untitled" session — first-run bootstrap owns that; doing
+// it here would pollute a freshly-synced empty account with a stray sketch.
+export function refreshFromStorage(): void {
+  sessionsCache = null;
+  const all = readAllMeta();
+  const valid = all.find((s) => s.id === _activeId);
+  if (!valid) {
+    _activeId = all.length > 0 ? all[0].id : null;
+    if (_activeId) writeLastSessionId(_activeId);
+  }
+  notifySessions();
+  notifyActive();
+}
 
 // ── Cross-tab sync (Fix #9) ──────────────────────────────────────────────────
 // Re-sync when another browser tab writes to shared localStorage keys.
@@ -153,6 +171,8 @@ export function useSessions() {
     writeLastSessionId(session.id);
     notifySessions(); // also clears sessionsCache via notifySessions
     notifyActive();
+    markDirty(session.id);
+    schedulePush();
     return session;
   }, []);
 
@@ -161,6 +181,8 @@ export function useSessions() {
   // Fix #1 (part 2): wrap the fallback createSession call in try-catch too.
   const removeSession = useCallback((id: string) => {
     deleteSession(id);
+    markDeleted(id);
+    schedulePush();
     if (_activeId === id) {
       const remaining = readAllMeta();
       if (remaining.length === 0) {
@@ -184,6 +206,8 @@ export function useSessions() {
   const rename = useCallback((id: string, title: string) => {
     renameSession(id, title);
     notifySessions();
+    markDirty(id);
+    schedulePush();
   }, []);
 
   // Fix #3: catch ALL storage errors (SecurityError, JSON errors, etc.),

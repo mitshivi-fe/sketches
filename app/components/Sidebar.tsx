@@ -6,6 +6,7 @@ import { useSidebarCollapsed } from "@/app/hooks/useSidebarCollapsed";
 import SessionCard from "./SessionCard";
 import ThemeToggle from "./ThemeToggle";
 import SortControl from "./SortControl";
+import AuthControl from "./AuthControl";
 import type { SessionMeta } from "@/app/lib/sessions";
 
 function sortSessions(sessions: SessionMeta[], mode: string): SessionMeta[] {
@@ -128,6 +129,9 @@ export default function Sidebar({
         >
           +
         </button>
+        <div className="mt-auto">
+          <AuthControl compact />
+        </div>
       </aside>
     );
   }
@@ -217,6 +221,8 @@ export default function Sidebar({
         </button>
 
         <ThemeToggle />
+
+        <AuthControl />
       </div>
     </aside>
   );
