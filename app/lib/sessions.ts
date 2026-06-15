@@ -5,6 +5,9 @@ export interface SessionMeta {
   title: string;
   createdAt: string;
   updatedAt: string;
+  // Manual sort order. Invariant: always equals the array index (normalized on
+  // every write). Persisted so manual order can sync across devices.
+  position: number;
 }
 
 export interface SessionPayload {
@@ -26,11 +29,19 @@ export function readAllMeta(): SessionMeta[] {
   // an array), the ?? [] fallback is skipped and downstream .map()/.filter()
   // calls crash. Check Array.isArray before trusting the parsed value.
   const raw = readJSON<unknown>(META_KEY);
-  return Array.isArray(raw) ? (raw as SessionMeta[]) : [];
+  if (!Array.isArray(raw)) return [];
+  // Backfill `position` for legacy data written before the field existed.
+  return (raw as SessionMeta[]).map((s, i) => ({
+    ...s,
+    position: typeof s.position === "number" ? s.position : i,
+  }));
 }
 
 export function writeAllMeta(sessions: SessionMeta[]): void {
-  writeJSON(META_KEY, sessions);
+  // Normalize positions to array index so manual order is the single source of
+  // truth and stays consistent across local mutations and remote merges.
+  const normalized = sessions.map((s, i) => ({ ...s, position: i }));
+  writeJSON(META_KEY, normalized);
 }
 
 export function createSession(title: string): SessionMeta {
@@ -40,6 +51,7 @@ export function createSession(title: string): SessionMeta {
     title,
     createdAt: now,
     updatedAt: now,
+    position: 0, // prepended; writeAllMeta normalizes positions to index
   };
   const all = readAllMeta();
   writeAllMeta([session, ...all]);
@@ -47,7 +59,13 @@ export function createSession(title: string): SessionMeta {
 }
 
 export function renameSession(id: string, title: string): void {
-  writeAllMeta(readAllMeta().map((s) => (s.id === id ? { ...s, title } : s)));
+  // Bump updatedAt so the rename wins last-write-wins on the next cloud pull.
+  const now = new Date().toISOString();
+  writeAllMeta(
+    readAllMeta().map((s) =>
+      s.id === id ? { ...s, title, updatedAt: now } : s,
+    ),
+  );
 }
 
 export function deleteSession(id: string): void {
@@ -55,11 +73,36 @@ export function deleteSession(id: string): void {
   removeKey(dataKey(id));
 }
 
+// Remove all sessions, payloads, and the last-active pointer. Used by the sync
+// engine when a different account signs in on this device (account switch).
+export function clearAllSessions(): void {
+  const all = readAllMeta();
+  for (const s of all) removeKey(dataKey(s.id));
+  removeKey(META_KEY);
+  removeKey(LAST_KEY);
+}
+
 export function bumpUpdatedAt(id: string): void {
   const now = new Date().toISOString();
   writeAllMeta(
     readAllMeta().map((s) => (s.id === id ? { ...s, updatedAt: now } : s)),
   );
+}
+
+// Apply a sketch pulled from the cloud into local storage (insert or update),
+// then re-sort by position so manual order survives the merge. Used by the sync
+// engine; payload is null when only metadata changed.
+export function applyRemoteSketch(
+  meta: SessionMeta,
+  payload: SessionPayload | null,
+): void {
+  const all = readAllMeta();
+  const idx = all.findIndex((s) => s.id === meta.id);
+  if (idx === -1) all.push(meta);
+  else all[idx] = meta;
+  all.sort((a, b) => a.position - b.position);
+  writeAllMeta(all);
+  if (payload) writePayload(meta.id, payload);
 }
 
 export function readPayload(id: string): SessionPayload | null {
