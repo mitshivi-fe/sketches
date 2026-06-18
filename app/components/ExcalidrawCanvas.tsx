@@ -96,6 +96,28 @@ export default function ExcalidrawCanvas({
   // AI Chat Panel State
   const [chatOpen, setChatOpen] = useState(false);
 
+  // Toggle AI Assistant panel via keyboard shortcut (Alt + A / Option + A)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const activeEl = document.activeElement;
+      const isTyping =
+        activeEl &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          (activeEl as HTMLElement).isContentEditable);
+
+      if (isTyping) return;
+
+      if (e.altKey && (e.key === "a" || e.key === "A")) {
+        e.preventDefault();
+        setChatOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   // User Profile
   const { user } = useAuth();
   const myProfile = useMemo(() => getOrCreateUserProfile(user), [user]);
