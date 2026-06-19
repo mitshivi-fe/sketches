@@ -58,6 +58,7 @@ export default function SessionCard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Fix #6: track export errors to give user visible feedback.
   const [exportError, setExportError] = useState<string | null>(null);
+  const [shareSuccess, setShareSuccess] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -85,6 +86,26 @@ export default function SessionCard({
     const timer = setTimeout(() => setExportError(null), 4000);
     return () => clearTimeout(timer);
   }, [exportError]);
+
+  // Auto-dismiss share success after 4 s.
+  useEffect(() => {
+    if (!shareSuccess) return;
+    const timer = setTimeout(() => setShareSuccess(false), 4000);
+    return () => clearTimeout(timer);
+  }, [shareSuccess]);
+
+  const handleShare = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}?room=${session.id}`;
+    navigator.clipboard.writeText(shareUrl)
+      .then(() => {
+        setShareSuccess(true);
+        setMenuOpen(false);
+      })
+      .catch(() => {
+        setExportError("Failed to copy link.");
+      });
+  }, [session.id]);
 
   const commitRename = useCallback(() => {
     const trimmed = renameValue.trim();
@@ -218,6 +239,13 @@ export default function SessionCard({
         </div>
       )}
 
+      {/* Share success banner — auto-dismisses after 4 s */}
+      {shareSuccess && (
+        <div className="mx-2 mt-1 rounded-md bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800 px-2 py-1 text-xs text-emerald-700 dark:text-emerald-300 animate-pulse">
+          Collaboration link copied!
+        </div>
+      )}
+
       {/* Context menu */}
       {menuOpen && (
         <div
@@ -229,6 +257,13 @@ export default function SessionCard({
           ].join(" ")}
           onClick={(e) => e.stopPropagation()}
         >
+          <button
+            onClick={handleShare}
+            className="w-full text-left px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-indigo-600 dark:text-indigo-400 font-medium"
+          >
+            Copy Share Link
+          </button>
+          <div className="my-1 border-t border-zinc-100 dark:border-zinc-800" />
           <button
             onClick={() => {
               setRenameValue(session.title);
