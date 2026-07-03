@@ -7,6 +7,7 @@ import { debounce } from "@/app/lib/debounce";
 import type { SessionPayload } from "@/app/lib/sessions";
 import { createCollabProvider, getOrCreateUserProfile } from "@/app/lib/collab";
 import { useAuth } from "@/app/hooks/useAuth";
+import AIChatbox from "./AIChatbox";
 
 // Infer onChange parameter types from the component itself.
 type OnChangeParams = Parameters<
@@ -91,6 +92,31 @@ export default function ExcalidrawCanvas({
 
   // Active Collaborators Map
   const [collaborators, setCollaborators] = useState<Map<string, any>>(new Map());
+
+  // AI Chat Panel State
+  const [chatOpen, setChatOpen] = useState(false);
+
+  // Toggle AI Assistant panel via keyboard shortcut (Alt + A / Option + A)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const activeEl = document.activeElement;
+      const isTyping =
+        activeEl &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          (activeEl as HTMLElement).isContentEditable);
+
+      if (isTyping) return;
+
+      if (e.altKey && (e.key === "a" || e.key === "A")) {
+        e.preventDefault();
+        setChatOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   // User Profile
   const { user } = useAuth();
@@ -241,28 +267,52 @@ export default function ExcalidrawCanvas({
   }, [excalidrawAPI, collaborators]);
 
   return (
-    <div className="w-full h-full">
-      <Excalidraw
-        excalidrawAPI={setExcalidrawAPI}
-        initialData={
-          initialData
-            ? {
-                elements: initialData.elements as never,
-                appState: initialData.appState as never,
-                files: initialData.files as never,
-              }
-            : undefined
-        }
-        onChange={handleChange}
-        onPointerUpdate={handlePointerUpdate}
-        theme={theme}
-        UIOptions={{
-          canvasActions: {
-            toggleTheme: false,
-            export: false,
-          },
-        }}
-      />
+    <div className="flex w-full h-full overflow-hidden bg-white dark:bg-zinc-900">
+      <div className="flex-1 min-w-0 h-full relative">
+        <Excalidraw
+          excalidrawAPI={setExcalidrawAPI}
+          initialData={
+            initialData
+              ? {
+                  elements: initialData.elements as never,
+                  appState: initialData.appState as never,
+                  files: initialData.files as never,
+                }
+              : undefined
+          }
+          onChange={handleChange}
+          onPointerUpdate={handlePointerUpdate}
+          theme={theme}
+          renderTopRightUI={() => (
+            <button
+              onClick={() => setChatOpen((prev) => !prev)}
+              className={`flex items-center gap-1.5 px-3 h-9 rounded-lg font-medium transition-all text-xs border cursor-pointer ${
+                chatOpen
+                  ? "bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700"
+                  : "bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-850 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+              }`}
+            >
+              <span>✨</span>
+              <span>AI Assistant</span>
+            </button>
+          )}
+          UIOptions={{
+            canvasActions: {
+              toggleTheme: false,
+              export: false,
+            },
+          }}
+        />
+      </div>
+
+      {chatOpen && (
+        <div className="w-80 shrink-0 border-l border-zinc-200 dark:border-zinc-800 h-full relative">
+          <AIChatbox 
+            onClose={() => setChatOpen(false)} 
+            excalidrawAPI={excalidrawAPI}
+          />
+        </div>
+      )}
     </div>
   );
 }
